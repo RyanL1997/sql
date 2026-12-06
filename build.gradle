@@ -150,6 +150,9 @@ allprojects {
     }
 
     configurations.all {
+        // Align reactor-core with the version the local core snapshot (51c7e2d2) pins and bundles,
+        // so the single-version build check passes. POC only -- a real build resolves this upstream.
+        resolutionStrategy.force "io.projectreactor:reactor-core:3.8.9"
         resolutionStrategy.force "org.jetbrains.kotlin:kotlin-stdlib:1.9.10"
         resolutionStrategy.force "net.minidev:json-smart:${versions.json_smart}"
         resolutionStrategy.force "org.jetbrains.kotlin:kotlin-stdlib-common:1.9.10"

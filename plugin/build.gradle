@@ -55,7 +55,7 @@ opensearchplugin {
     name 'opensearch-sql'
     description 'OpenSearch SQL'
     classname 'org.opensearch.sql.plugin.SQLPlugin'
-    extendedPlugins = ['opensearch-job-scheduler', 'analytics-engine;optional=true']
+    extendedPlugins = ['opensearch-job-scheduler', 'analytics-engine;optional=true', 'opensearch-security;optional=true']
     licenseFile rootProject.file("LICENSE.txt")
     noticeFile rootProject.file("NOTICE")
 }
@@ -154,6 +154,10 @@ spotless {
 
 dependencies {
     compileOnly "org.opensearch:opensearch-job-scheduler-spi:${opensearch_build}"
+    // Optional, compile-only: lets the plugin emit the QUERY_COMPLETED audit record through
+    // Security's AuditLog when the security plugin is installed (declared in extendedPlugins as
+    // optional). Not bundled; resolved at runtime from the plugin component registry.
+    compileOnly files("/home/jiallian/workplace/wlm-audit-build/poc-emit-security/build/distributions/opensearch-security-3.11.0.0-SNAPSHOT.jar")
 
     api "tools.jackson.core:jackson-core:${versions.jackson3}"
     api "tools.jackson.core:jackson-databind:${versions.jackson3_databind}"

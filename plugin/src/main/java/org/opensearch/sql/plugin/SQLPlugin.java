@@ -55,6 +55,7 @@ import org.opensearch.plugins.ActionPlugin;
 import org.opensearch.plugins.ExtensiblePlugin;
 import org.opensearch.plugins.IdentityAwarePlugin;
 import org.opensearch.plugins.Plugin;
+import org.opensearch.plugins.PluginComponentRegistry;
 import org.opensearch.plugins.ScriptPlugin;
 import org.opensearch.plugins.SystemIndexPlugin;
 import org.opensearch.repositories.RepositoriesService;
@@ -125,6 +126,8 @@ import org.opensearch.sql.plugin.rest.RestPPLStatsAction;
 import org.opensearch.sql.plugin.rest.RestQuerySettingsAction;
 import org.opensearch.sql.plugin.rest.RestUnifiedQueryAction;
 import org.opensearch.sql.plugin.transport.PPLQueryAction;
+import org.opensearch.sql.plugin.transport.QueryCompletedAuditEmitter;
+import org.opensearch.sql.plugin.transport.QueryCompletedAuditEmitterHolder;
 import org.opensearch.sql.plugin.transport.QueryInsightsMarker;
 import org.opensearch.sql.plugin.transport.TransportPPLQueryAction;
 import org.opensearch.sql.plugin.transport.TransportPPLQueryResponse;
@@ -528,6 +531,63 @@ public class SQLPlugin extends Plugin
         queryJobService,
         securityAdapter,
         remoteClusters);
+  }
+
+  /**
+   * Overload that receives the plugin component registry, so the plugin can reach the security
+   * plugin's {@code AuditLog} (exposed there as a component) and the core workload-management
+   * notifier, to emit the QUERY_COMPLETED audit record. Everything security-typed is reached only
+   * through {@link QueryAuditEmitter}/{@link QueryCompletedAuditEmitter}, and the whole lookup is
+   * guarded: when the security plugin is absent, the class is not loadable, the guard swallows it,
+   * and queries run with no record written.
+   */
+  @Override
+  public Collection<Object> createComponents(
+      Client client,
+      ClusterService clusterService,
+      ThreadPool threadPool,
+      ResourceWatcherService resourceWatcherService,
+      ScriptService scriptService,
+      NamedXContentRegistry contentRegistry,
+      Environment environment,
+      NodeEnvironment nodeEnvironment,
+      NamedWriteableRegistry namedWriteableRegistry,
+      IndexNameExpressionResolver indexNameResolver,
+      java.util.function.Supplier<org.opensearch.repositories.RepositoriesService>
+          repositoriesServiceSupplier,
+      PluginComponentRegistry pluginComponentRegistry) {
+    Collection<Object> components =
+        createComponents(
+            client,
+            clusterService,
+            threadPool,
+            resourceWatcherService,
+            scriptService,
+            contentRegistry,
+            environment,
+            nodeEnvironment,
+            namedWriteableRegistry,
+            indexNameResolver,
+            repositoriesServiceSupplier);
+    try {
+      java.util.Optional<org.opensearch.security.auditlog.AuditLog> auditLog =
+          pluginComponentRegistry.getComponent(org.opensearch.security.auditlog.AuditLog.class);
+      if (auditLog.isPresent()) {
+        org.opensearch.wlm.WorkloadGroupActionNotifier notifier =
+            pluginComponentRegistry
+                .getComponent(org.opensearch.wlm.WorkloadGroupActionNotifier.class)
+                .orElse(null);
+        QueryCompletedAuditEmitterHolder.set(
+            new QueryCompletedAuditEmitter(auditLog.get(), clusterService, notifier));
+        LOGGER.info("QUERY_COMPLETED audit emitter installed (wlmNotifier={})", notifier != null);
+      } else {
+        LOGGER.info("QUERY_COMPLETED audit emitter not installed: AuditLog component not present");
+      }
+    } catch (Throwable t) {
+      // Security plugin absent (class not loadable) or lookup failed: run without the record.
+      LOGGER.info("QUERY_COMPLETED audit emitter not installed: {}", t.toString());
+    }
+    return components;
   }
 
   @Override

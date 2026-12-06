@@ -279,6 +279,12 @@ public class TransportPPLQueryAction
     // catch below still marks the task failed.
     clearingListener = queryInsights.recordCompletion(clearingListener, pplQueryTask);
 
+    // One QUERY_COMPLETED audit record per PPL query, emitted after the response goes out so it can
+    // never slow or fail the query. Attached only on the synchronous execute routes below (explain,
+    // analyze, async submission and the analytics engine are out of scope for this record).
+    final ActionListener<TransportPPLQueryResponse> auditListener =
+        wrapWithAudit(clearingListener, pplQueryTask, transformedRequest.getRequest());
+
     try {
       // Route to analytics engine for non-Lucene (e.g., Parquet-backed) indices.
       if (unifiedQueryHandler != null
@@ -340,16 +346,16 @@ public class TransportPPLQueryAction
         trackEngineThreads(pplQueryTask);
         queryInsights.runRecorded(
             pplQueryTask,
-            clearingListener,
+            auditListener,
             callerListener ->
                 executePplQuery(pplService, transformedRequest, callerListener, metadataSink));
       } else {
         // Tracked without Query Insights recording too: _tasks and Live Queries read the task.
         trackEngineThreads(pplQueryTask);
-        executePplQuery(pplService, transformedRequest, clearingListener, metadataSink);
+        executePplQuery(pplService, transformedRequest, auditListener, metadataSink);
       }
     } catch (Exception e) {
-      clearingListener.onFailure(e);
+      auditListener.onFailure(e);
     } finally {
       spanScope.close();
       // Clear the task in case an early return/throw skipped submit() and left it on this thread.
@@ -612,6 +618,57 @@ public class TransportPPLQueryAction
         createListener(request, timedListener),
         createExplainResponseListener(request, listener),
         metadataSink);
+  }
+
+  /** Security plugin's authenticated-user transient ({@code name|backendroles|roles|...}). */
+  private static final String SECURITY_USER_INFO_TRANSIENT = "_opendistro_security_user_info";
+
+  /**
+   * Wraps the listener so one QUERY_COMPLETED audit record is emitted when the query finishes,
+   * after the response is delegated. Returns the listener unchanged when no emitter is installed
+   * (security plugin absent) or there is no PPL task. The record write can never fail or slow the
+   * query: the emit runs after the response and is itself swallowed on any error.
+   */
+  private ActionListener<TransportPPLQueryResponse> wrapWithAudit(
+      ActionListener<TransportPPLQueryResponse> delegate, PPLQueryTask task, String queryText) {
+    final QueryAuditEmitter emitter = QueryCompletedAuditEmitterHolder.get();
+    if (emitter == null || task == null) {
+      return delegate;
+    }
+    final long startNanos = System.nanoTime();
+    final ThreadContext threadContext = clientRef.threadPool().getThreadContext();
+    final String userInfo = threadContext.getTransient(SECURITY_USER_INFO_TRANSIENT);
+    final String workloadGroupId =
+        threadContext.getHeader(org.opensearch.wlm.WorkloadGroupTask.WORKLOAD_GROUP_ID_HEADER);
+    return new ActionListener<>() {
+      @Override
+      public void onResponse(TransportPPLQueryResponse response) {
+        try {
+          delegate.onResponse(response);
+        } finally {
+          safeEmit(null);
+        }
+      }
+
+      @Override
+      public void onFailure(Exception e) {
+        try {
+          delegate.onFailure(e);
+        } finally {
+          safeEmit(e);
+        }
+      }
+
+      private void safeEmit(Throwable failure) {
+        try {
+          long durationMillis = Math.max(0L, (System.nanoTime() - startNanos) / 1_000_000L);
+          emitter.emitQueryCompleted(
+              task, queryText, userInfo, workloadGroupId, durationMillis, failure);
+        } catch (Throwable t) {
+          LOG.warn("Failed to emit QUERY_COMPLETED audit record", t);
+        }
+      }
+    };
   }
 
   private ActionListener<TransportPPLQueryResponse> wrapWithProfilingClear(
