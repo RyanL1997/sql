@@ -125,9 +125,9 @@ public final class QueryCompletedAuditEmitter implements QueryAuditEmitter, Auto
             || hasCause(failure, "OpenSearchTimeoutException");
     long windowStartNanos = System.nanoTime() - (durationMillis + 2000L) * 1_000_000L;
     WorkloadGroupActionNotifier.Action rejected =
-        findRecent(WorkloadGroupActionNotifier.Kind.REJECTED, windowStartNanos);
+        findRecent(WorkloadGroupActionNotifier.Kind.REJECTED, windowStartNanos, workloadGroupId);
     WorkloadGroupActionNotifier.Action cancelled =
-        findRecent(WorkloadGroupActionNotifier.Kind.CANCELLED, windowStartNanos);
+        findRecent(WorkloadGroupActionNotifier.Kind.CANCELLED, windowStartNanos, workloadGroupId);
     boolean rejectedExc = hasCause(failure, "OpenSearchRejectedExecutionException");
     boolean cancelledExc = hasCause(failure, "TaskCancelledException");
     boolean securityExc = hasCause(failure, "OpenSearchSecurityException");
@@ -205,14 +205,18 @@ public final class QueryCompletedAuditEmitter implements QueryAuditEmitter, Auto
   }
 
   private WorkloadGroupActionNotifier.Action findRecent(
-      WorkloadGroupActionNotifier.Kind kind, long sinceNanos) {
+      WorkloadGroupActionNotifier.Kind kind, long sinceNanos, String workloadGroupId) {
     java.util.Iterator<TimedAction> it = recentWlmActions.descendingIterator();
     while (it.hasNext()) {
       TimedAction ta = it.next();
       if (ta.nanoTime() < sinceNanos) {
         break;
       }
-      if (ta.action().kind() == kind) {
+      // Match on the query's own workload group id as well as the kind + time window, so a
+      // concurrent action in a DIFFERENT group is not misattributed to this query. Mirrors the
+      // filter's QueryCompletionWlmTracker.findSince. A null group id (no header) matches any.
+      if (ta.action().kind() == kind
+          && (workloadGroupId == null || workloadGroupId.equals(ta.action().workloadGroupId()))) {
         return ta.action();
       }
     }
