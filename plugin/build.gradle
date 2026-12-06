@@ -157,7 +157,12 @@ dependencies {
     // Optional, compile-only: lets the plugin emit the QUERY_COMPLETED audit record through
     // Security's AuditLog when the security plugin is installed (declared in extendedPlugins as
     // optional). Not bundled; resolved at runtime from the plugin component registry.
-    compileOnly files("/home/jiallian/workplace/wlm-audit-build/poc-emit-security/build/distributions/opensearch-security-3.11.0.0-SNAPSHOT.jar")
+    // Pass the opensearch-security plugin jar to compile against with
+    //   -PsecurityJar=/absolute/path/to/opensearch-security-<version>.jar
+    compileOnly files({
+        project.findProperty("securityJar") ?:
+            { throw new GradleException("POC build requires -PsecurityJar=/absolute/path/to/opensearch-security-<version>.jar (the opensearch-security plugin jar to compile the QUERY_COMPLETED audit emitter against)") }()
+    })
 
     api "tools.jackson.core:jackson-core:${versions.jackson3}"
     api "tools.jackson.core:jackson-databind:${versions.jackson3_databind}"

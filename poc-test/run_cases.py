@@ -4,13 +4,14 @@ HTTP status, the QUERY_COMPLETED record count and JSON, whether the arrival
 (AUTHENTICATED) record shares audit_request_id, and the emitter's classification
 signal from the node log. Writes /tmp/poc_cases.json."""
 import json
+import os
 import time
 import threading
 import uuid
 import sys
-from osq import req, ppl
+from osq import req, ppl, ADMIN_PW
 
-NODELOG = "/home/jiallian/workplace/wlm-audit-build/nodeD-boot.log"
+NODELOG = os.environ.get("POC_NODELOG", "node-boot.log")
 WLM_GROUP = None  # filled from the workload group lookup
 RESULTS = []
 
@@ -54,7 +55,7 @@ def find_records(rid, tries=12, sleep=1.0):
     return [], False, False
 
 
-def run_case(name, query, user="admin", pw="AdminPoc123!", wlm=None, rid=None,
+def run_case(name, query, user="admin", pw=ADMIN_PW, wlm=None, rid=None,
              expect_zero=False, timeout=120):
     rid = rid or ("poc-" + uuid.uuid4().hex[:16])
     off = log_offset()
@@ -67,7 +68,7 @@ def run_case(name, query, user="admin", pw="AdminPoc123!", wlm=None, rid=None,
 
 
 # --- helper that sends X-Request-Id for deterministic correlation ---
-def case(name, query, user="admin", pw="AdminPoc123!", wlm=None, expect_zero=False,
+def case(name, query, user="admin", pw=ADMIN_PW, wlm=None, expect_zero=False,
          timeout=120, headers_extra=None):
     rid = "poc" + uuid.uuid4().hex[:18]
     off = log_offset()

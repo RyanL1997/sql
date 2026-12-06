@@ -6,7 +6,7 @@ import time
 import uuid
 from osq import req, ppl
 
-NODELOG = "/home/jiallian/workplace/wlm-audit-build/nodeD-boot.log"
+NODELOG = os.environ.get("POC_NODELOG", "node-boot.log")
 HEAVY = "source=heavy | join left=a right=b ON a.grp=b.grp heavy | sort a.val | head 5"
 
 

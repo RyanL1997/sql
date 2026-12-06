@@ -4,9 +4,15 @@
 Used by the setup and case-runner scripts. Ignores the demo self-signed cert.
 """
 import json
+import os
 import ssl
 import urllib.request
 import urllib.error
+
+# POC admin password: required, no default. Export before running the harness.
+ADMIN_PW = os.environ.get("POC_ADMIN_PASSWORD")
+if not ADMIN_PW:
+    raise SystemExit("set POC_ADMIN_PASSWORD (POC admin password; no default)")
 
 BASE = "https://127.0.0.1:9220"
 CTX = ssl.create_default_context()
@@ -14,7 +20,7 @@ CTX.check_hostname = False
 CTX.verify_mode = ssl.CERT_NONE
 
 
-def req(method, path, body=None, user="admin", pw="AdminPoc123!", headers=None, timeout=120):
+def req(method, path, body=None, user="admin", pw=ADMIN_PW, headers=None, timeout=120):
     url = BASE + path
     data = None
     if body is not None:
@@ -34,7 +40,7 @@ def req(method, path, body=None, user="admin", pw="AdminPoc123!", headers=None, 
         return -1, str(e)
 
 
-def ppl(query, user="admin", pw="AdminPoc123!", wlm_group=None, fmt="jdbc", timeout=120):
+def ppl(query, user="admin", pw=ADMIN_PW, wlm_group=None, fmt="jdbc", timeout=120):
     headers = {}
     if wlm_group:
         headers["workloadGroupId"] = wlm_group

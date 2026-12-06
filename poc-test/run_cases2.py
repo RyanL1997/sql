@@ -7,9 +7,9 @@ import time
 import threading
 import uuid
 from concurrent.futures import ThreadPoolExecutor
-from osq import req, ppl
+from osq import req, ppl, ADMIN_PW
 
-NODELOG = "/home/jiallian/workplace/wlm-audit-build/nodeD-boot.log"
+NODELOG = os.environ.get("POC_NODELOG", "node-boot.log")
 HEAVY = "source=heavy | join left=a right=b ON a.grp=b.grp heavy | sort a.val | head 5"
 RESULTS = []
 
@@ -71,7 +71,7 @@ def record(name, query, http, resp, rid, off, note=""):
     return rec
 
 
-def post_ppl(query, rid, wlm=None, user="admin", pw="AdminPoc123!", timeout=120):
+def post_ppl(query, rid, wlm=None, user="admin", pw=ADMIN_PW, timeout=120):
     h = {"X-Request-Id": rid}
     if wlm:
         h["workloadGroupId"] = wlm
