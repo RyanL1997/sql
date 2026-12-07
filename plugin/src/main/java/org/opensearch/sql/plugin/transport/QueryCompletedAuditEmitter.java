@@ -194,11 +194,13 @@ public final class QueryCompletedAuditEmitter implements QueryAuditEmitter, Auto
       AuditMessage msg, WorkloadGroupActionNotifier.Action action, String headerGroupId) {
     if (action != null) {
       String groupId = action.workloadGroupId() != null ? action.workloadGroupId() : headerGroupId;
+      // Core now carries the configured limit, and on a cancel the resiliency mode, resource type,
+      // enforced threshold and usage as well, so all five fill on both a reject and a cancel.
+      Double limit = action.resourceLimit() > 0d ? action.resourceLimit() : null;
       Double threshold = action.threshold() > 0d ? action.threshold() : null;
       Double usage = action.observedUsage() > 0d ? action.observedUsage() : null;
-      // resource_limit (the configured limit) is not carried by the notifier; left unfilled (gap).
       msg.addQueryCompletionWlm(
-          groupId, action.resiliencyMode(), action.resourceType(), null, threshold, usage);
+          groupId, action.resiliencyMode(), action.resourceType(), limit, threshold, usage);
     } else if (headerGroupId != null) {
       msg.addQueryCompletionWlm(headerGroupId, null, null, null, null, null);
     }
