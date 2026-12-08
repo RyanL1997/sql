@@ -37,7 +37,7 @@ public final class QueryCompletedAuditEmitter implements QueryAuditEmitter, Auto
 
   private static final String PPL_PATH = "/_plugins/_ppl";
   private static final String POST = "POST";
-  private static final int FORMAT_VERSION = 5;
+  private static final int FORMAT_VERSION = 4;
   private static final String TIMEOUT_REASON_PREFIX = "Query execution timed out after ";
   private static final int WLM_BUFFER_CAP = 128;
 
